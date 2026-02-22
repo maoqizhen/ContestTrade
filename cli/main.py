@@ -1034,6 +1034,30 @@ def update_cache():
         raise typer.Exit(1)
 
 @app.command()
+def test_llm():
+    """Test LLM connection availability"""
+    from .utils import validate_llm_connection
+
+    if validate_llm_connection():
+        console.print("[green]✓ LLM connection test passed[/green]")
+        raise typer.Exit(0)
+    else:
+        console.print("[red]✗ LLM connection test failed[/red]")
+        raise typer.Exit(1)
+
+@app.command()
+def test_tushare():
+    """Test Tushare connection availability"""
+    from .utils import validate_tushare_connection
+
+    if validate_tushare_connection():
+        console.print("[green]✓ Tushare connection test passed[/green]")
+        raise typer.Exit(0)
+    else:
+        console.print("[red]✗ Tushare connection test failed[/red]")
+        raise typer.Exit(1)
+
+@app.command()
 def version():
     """显示版本信息"""
     console.print("[bold blue]ContestTrade[/bold blue]")
