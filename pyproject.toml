@@ -16,6 +16,7 @@ dependencies = [
     "pydantic",
     "questionary",
     "PyYAML",
+    "python-dotenv",
     "pandas",
     "langgraph",
     "rich",

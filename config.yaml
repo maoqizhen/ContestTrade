@@ -1,17 +1,25 @@
-#YOUR_TUSHARE_KEY
-tushare_key: "" 
+# ==================================================
+# API Keys Configuration
+# ==================================================
+# NOTE: API keys are now loaded from .env file (recommended)
+# Create a .env file from .env.example and fill in your keys
+# Environment variables take precedence over values here
+# ==================================================
 
-#YOUR_BOCHA_KEY
-bocha_key: "" 
+#YOUR_TUSHARE_KEY (or set TUSHARE_KEY in .env)
+tushare_key: ""
 
-#YOUR_SERP_KEY
-serp_key: "" 
+#YOUR_BOCHA_KEY (or set BOCHA_KEY in .env)
+bocha_key: ""
 
-#YOUR_FMP_KEY
-fmp_key: "" 
+#YOUR_SERP_KEY (or set SERP_KEY in .env)
+serp_key: ""
 
-#YOUR_FINNHUB_KEY
-finnhub_key: "" 
+#YOUR_FMP_KEY (or set FMP_KEY in .env)
+fmp_key: ""
+
+#YOUR_FINNHUB_KEY (or set FINNHUB_KEY in .env)
+finnhub_key: ""
 
 # ==================================================
 # LLM 配置说明 / LLM Configuration
@@ -57,22 +65,22 @@ finnhub_key: ""
 llm:
   provider: "openai"
   base_url: "https://api.deepseek.com"
-  #YOUR_DEEPSEEK_API_KEY
-  api_key: null 
+  # Set LLM_API_KEY in .env file (shared across all LLM configs)
+  api_key: null
   model_name: "deepseek-chat"
 
 llm_thinking:
   provider: "openai"
   base_url: "https://api.deepseek.com"
-  #YOUR_DEEPSEEK_API_KEY
-  api_key: null 
+  # Uses LLM_API_KEY from .env by default (or set LLM_THINKING_API_KEY for different key)
+  api_key: null
   model_name: "deepseek-reasoner"
 
 vlm:
   provider: "openai"
   base_url: "https://api.stepfun.com/v1"
-  #YOUR_STEPFUN_API_KEY
-  api_key: null 
+  # Uses LLM_API_KEY from .env by default (or set VLM_API_KEY for different key)
+  api_key: null
   model_name: "step-1o-turbo-vision"
 
 

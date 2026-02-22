@@ -11,6 +11,7 @@ pydantic
 questionary
 prompt_toolkit<3.0.30
 PyYAML
+python-dotenv
 pandas
 langgraph
 rich
