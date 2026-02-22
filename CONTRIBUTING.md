@@ -80,6 +80,36 @@ ContestTrade 是一个由社区驱动的开源项目，我们相信，正是社�
     git checkout -b dev origin/dev
     ```
 
+## 📜 CLI 命令参考 (CLI Commands Reference)
+
+ContestTrade 提供以下命令行命令用于开发和运行：
+
+<!-- AUTO-GENERATED: CLI Commands Reference -->
+| 命令 | 描述 |
+|------|------|
+| `python -m cli.main run` | 运行ContestTrade分析（支持A股和美股） |
+| `python -m cli.main config` | 显示当前配置信息（LLM、Agent配置等） |
+| `python -m cli.main update-cache` | 更新市场数据缓存文件（从Tushare API获取最新数据） |
+| `python -m cli.main version` | 显示版本信息 |
+<!-- END AUTO-GENERATED -->
+
+### 更新缓存数据
+
+使用 `update-cache` 命令更新市场数据缓存：
+
+```bash
+python -m cli.main update-cache
+```
+
+此命令会更新以下缓存文件（位于 `contest_trade/utils/cache/market_manager/`）：
+
+- `stock_basic_cache.json` - A股基本信息（含退市股票）
+- `trade_calendar.json` - 交易日历（2024-01-01 至 2028-12-31）
+- `csi300_components_cache.json` - CSI 300指数成分股
+- `csi500_components_cache.json` - CSI 500指数成分股
+- `csi1000_components_cache.json` - CSI 1000指数成分股
+- `namechange_data.json` - 股票历史名称映射
+
 ## 🚀 Pull Request 流程
 
 1.  **创建特性分支：** 从 `dev` 分支创建一个新的特性分支。请遵循清晰的命名规范，例如：

@@ -1024,6 +1024,16 @@ def config():
         raise typer.Exit(1)
 
 @app.command()
+def update_cache():
+    """Update market manager cache files from Tushare API"""
+    try:
+        from contest_trade.utils.cache.update_cache_files import main as update_cache_main
+        update_cache_main()
+    except Exception as e:
+        console.print(f"[red]Cache update failed: {e}[/red]")
+        raise typer.Exit(1)
+
+@app.command()
 def version():
     """显示版本信息"""
     console.print("[bold blue]ContestTrade[/bold blue]")

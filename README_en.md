@@ -143,6 +143,32 @@ You can also choose to view a more detailed data analysis report.
 
 > All the above reports will be saved in the `contest_trade/agents_workspace/results` directory in Markdown format for your future reference and sharing.
 
+## CLI Commands
+
+ContestTrade provides the following CLI commands:
+
+| Command | Description |
+|---------|-------------|
+| `python -m cli.main run` | Run ContestTrade analysis |
+| `python -m cli.main config` | Display current configuration |
+| `python -m cli.main update-cache` | Update market data cache files (fetch latest data from Tushare API) |
+| `python -m cli.main version` | Show version information |
+
+### Updating Cache Data
+
+The `update-cache` command updates market data cache files, including:
+
+- **Stock Basic Info**: All A-share basic information (including delisted stocks)
+- **Trading Calendar**: Trading calendar from 2024-01-01 to 2028-12-31
+- **Index Components**: CSI 300/500/1000 index component stock weights
+- **Stock Name History**: Historical stock name mapping data
+
+```bash
+python -m cli.main update-cache
+```
+
+Cache files are located in the `contest_trade/utils/cache/market_manager/` directory.
+
 ## 🌟 Vision & Roadmap
 
 We firmly believe that the era of AGI is approaching, and we hope to leverage the power of the open-source community to explore new paradigms of quantitative trading in the AGI era.

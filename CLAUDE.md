@@ -28,9 +28,26 @@ uv sync
 
 ### CLI Commands
 ```bash
-python -m cli.main run      # Run analysis
-python -m cli.main config   # Display current configuration
-python -m cli.main version  # Show version
+python -m cli.main run          # Run analysis
+python -m cli.main config       # Display current configuration
+python -m cli.main update-cache # Update market data cache files from Tushare API
+python -m cli.main version      # Show version
+```
+
+### Cache Management
+
+Market data cache files are stored in `contest_trade/utils/cache/market_manager/`:
+
+- `stock_basic_cache.json` - A-share stock basic information (including delisted)
+- `trade_calendar.json` - Trading calendar (2024-01-01 to 2028-12-31)
+- `csi300_components_cache.json` - CSI 300 index component stocks
+- `csi500_components_cache.json` - CSI 500 index component stocks
+- `csi1000_components_cache.json` - CSI 1000 index component stocks
+- `namechange_data.json` - Historical stock name mappings
+
+Update caches with latest Tushare data:
+```bash
+python -m cli.main update-cache
 ```
 
 ## Architecture

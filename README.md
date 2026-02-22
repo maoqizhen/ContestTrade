@@ -162,6 +162,32 @@ python -m cli.main run
 
 > 以上报告都会以Markdown格式保存在 `contest_trade/agents_workspace/results` 目录下，方便您后续查看和分享。
 
+## CLI Commands (命令行命令)
+
+ContestTrade 提供以下命令行命令：
+
+| 命令 | 描述 |
+|------|------|
+| `python -m cli.main run` | 运行ContestTrade分析 |
+| `python -m cli.main config` | 显示当前配置信息 |
+| `python -m cli.main update-cache` | 更新市场数据缓存文件（从Tushare API获取最新数据）|
+| `python -m cli.main version` | 显示版本信息 |
+
+### 更新缓存数据
+
+`update-cache` 命令用于更新市场数据缓存文件，包括：
+
+- **股票基本信息**: 所有A股基本信息（含退市股票）
+- **交易日历**: 2024-01-01 至 2028-12-31 的交易日历
+- **指数成分股**: CSI 300/500/1000 指数成分股权重
+- **股票更名历史**: 历史股票名称映射数据
+
+```bash
+python -m cli.main update-cache
+```
+
+缓存文件位于 `contest_trade/utils/cache/market_manager/` 目录。
+
 ## 🌟 我们的愿景与路线图 (Vision & Roadmap)
 
 我们坚信AGI时代即将到来，我们希望能够借助开源社区的力量，探索AGI时代下量化交易的新范式。
