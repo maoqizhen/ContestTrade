@@ -60,7 +60,14 @@ class PriceMarket(DataSourceBase):
             from datetime import datetime
             
             # 设置中文字体，避免中文显示问题
-            plt.rcParams['font.sans-serif'] = ['SimHei', 'DejaVu Sans', 'Arial Unicode MS', 'sans-serif']
+            # macOS: PingFang SC, Heiti SC; Windows: SimHei, Microsoft YaHei; Linux: WenQuanYi Micro Hei
+            plt.rcParams['font.sans-serif'] = [
+                'PingFang SC', 'Heiti SC', 'STHeiti',  # macOS Chinese fonts
+                'SimHei', 'Microsoft YaHei',  # Windows Chinese fonts
+                'WenQuanYi Micro Hei',  # Linux Chinese fonts
+                'Arial Unicode MS',  # Fallback with CJK support
+                'DejaVu Sans'  # Last resort
+            ]
             plt.rcParams['axes.unicode_minus'] = False
             
             indices = [

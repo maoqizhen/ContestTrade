@@ -19,3 +19,5 @@ tabulate
 akshare
 crawl4ai
 lightgbm
+# Playwright for web scraping (run `playwright install chromium` after pip install)
+playwright>=1.40.0

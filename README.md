@@ -52,7 +52,11 @@ conda activate contesttrade
 # 3. 安装项目依赖
 pip install -r requirements.txt
 
+# 4. 安装 Playwright 浏览器 (用于前端网页爬取)
+playwright install chromium
 ```
+
+> **注意**: `thx_news_crawl` 数据源使用 Playwright 进行网页爬取，需要安装 Chromium 浏览器（约 300MB）。如果不使用该数据源，可跳过此步骤。
 
 或克隆后修改配置，通过 [Docker](https://docs.n8n.io/hosting/installation/docker/)启动:
 
@@ -64,22 +68,48 @@ docker run -it --rm --name contest_trade -v $(pwd)/config.yaml:/ContestTrade/con
 
 在运行ContestTrade之前，您需要配置必要的API密钥和LLM参数。
 
-编辑 `config.yaml` 文件，填入您的API密钥。下表列出了所有必需和可选的密钥：
+### 环境变量配置
+
+复制 `.env.example` 文件为 `.env` 并填入您的API密钥：
+
+```bash
+cp .env.example .env
+```
+
+编辑 `.env` 文件，下表列出了所有可用的环境变量：
 
 <div align="center">
 
-| 配置项 (Key)     | 描述 (Description)    | 必需 (Required) |
-| :--------------- | :-------------------- | :-------------: |
-| `TUSHARE_KEY`  | Tushare 数据接口密钥  |       ❌       |
-| `BOCHA_KEY`    | Bocha 搜索引擎密钥    |       ❌       |
-| `SERP_KEY`     | SerpAPI 搜索引擎密钥  |       ❌       |
-| `LLM`          | 用于通用任务的LLM API |       ✅       |
-| `LLM_THINKING` | 用于复杂推理的LLM API |       ❌       |
-| `VLM`          | 用于视觉分析的VLM API |       ❌       |
+| 环境变量 | 必需 | 描述 | 示例 |
+|----------|:----:|------|------|
+| `LLM_API_KEY` | ✅ | 所有LLM模型的共享API密钥 | `sk-xxx` |
+| `LLM_THINKING_API_KEY` | ❌ | 复杂推理模型的独立密钥（可选） | `sk-xxx` |
+| `VLM_API_KEY` | ❌ | 视觉模型的独立密钥（可选） | `sk-xxx` |
+| `TUSHARE_KEY` | ❌ | Tushare 数据接口密钥（中国市场） | `your_token` |
+| `BOCHA_KEY` | ❌ | Bocha 搜索引擎密钥 | `your_key` |
+| `SERP_KEY` | ❌ | SerpAPI 搜索引擎密钥 | `your_key` |
+| `FMP_KEY` | ❌ | Financial Modeling Prep API密钥（美股） | `your_key` |
+| `FINNHUB_KEY` | ❌ | Finnhub API密钥（美股） | `your_key` |
+| `ALPHA_VANTAGE_KEY` | ❌ | Alpha Vantage API密钥（美股） | `your_key` |
+| `POLYGON_KEY` | ❌ | Polygon.io API密钥（美股） | `your_key` |
 
 </div>
 
-> 注意：LLM API 和 VLM API 需要您自行申请，具体根据您使用的平台和模型填写URL、API Key以及模型名称。当前配置文件默认支持AKShare数据接口，您也可以自行配置Tushare接口及配套配置来获得更好的表现。
+### LLM 模型配置
+
+在 `config.yaml` 中配置LLM模型参数：
+
+```yaml
+llm:
+  provider: "openai"  # 或 "gemini", "ollama"
+  base_url: "https://api.deepseek.com"
+  model_name: "deepseek-chat"
+```
+
+**注意**：
+- `LLM_API_KEY` 会自动应用于 `llm`、`llm_thinking` 和 `vlm` 三个配置
+- 如需使用不同密钥，可在 `.env` 中设置独立的环境变量
+- 当前配置文件默认支持AKShare数据接口，您也可以自行配置Tushare接口及配套配置来获得更好的表现
 
 ## Preference (选股偏好)
 
@@ -168,9 +198,12 @@ ContestTrade 提供以下命令行命令：
 
 | 命令 | 描述 |
 |------|------|
-| `python -m cli.main run` | 运行ContestTrade分析 |
-| `python -m cli.main config` | 显示当前配置信息 |
-| `python -m cli.main update-cache` | 更新市场数据缓存文件（从Tushare API获取最新数据）|
+| `python -m cli.main run` | 运行ContestTrade分析（支持A股和美股交互模式） |
+| `python -m cli.main config` | 显示当前配置信息（LLM、Agent配置等） |
+| `python -m cli.main update-cache` | 更新市场数据缓存文件（从Tushare API获取最新数据） |
+| `python -m cli.main test-llm` | 测试LLM连接可用性 |
+| `python -m cli.main test-tushare` | 测试Tushare数据源连接可用性 |
+| `python -m cli.main deep-analysis` | 运行非交互式分析（仅CN-Stock市场） |
 | `python -m cli.main version` | 显示版本信息 |
 
 ### 更新缓存数据

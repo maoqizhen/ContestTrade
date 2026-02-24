@@ -442,9 +442,15 @@ def run_contest_analysis_interactive(trigger_time: str, market: str):
                     from contest_trade.config.config import PROJECT_ROOT
                     results_dir = Path(PROJECT_ROOT) / "agents_workspace" / "results"
                     from .static.report_template import generate_final_report, generate_data_report
-                    
-                    # 生成研究报告
-                    markdown_content, report_path = generate_final_report(final_state, results_dir)
+
+                    # Deduplicate signals before generating report
+                    step_results = final_state.get('step_results', {})
+                    best_signals = step_results.get('contest', {}).get('best_signals', [])
+                    valid_signals = [s for s in best_signals if s.get('has_opportunity', 'no') == 'yes']
+                    deduplicated_signals = deduplicate_signals(valid_signals)
+
+                    # 生成研究报告 with deduplicated signals summary
+                    markdown_content, report_path = generate_final_report(final_state, results_dir, deduplicated_signals)
                     display.add_message(get_text("报告", "Report"), get_text(f"✅ 研究报告已生成: {report_path.name}", f"✅ Research report generated: {report_path.name}"))
                     
                     # 生成数据报告
@@ -1056,6 +1062,111 @@ def test_tushare():
     else:
         console.print("[red]✗ Tushare connection test failed[/red]")
         raise typer.Exit(1)
+
+@app.command()
+def deep_analysis():
+    """Run non-interactive analysis for CN-Stock and export valid signals"""
+    import os
+    from pathlib import Path
+    from datetime import datetime
+
+    # Fixed market: CN-Stock
+    market = "CN-Stock"
+    os.environ['CONTEST_TRADE_MARKET'] = market
+
+    # Use current time directly (non-interactive)
+    trigger_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+    console.print(f"[green]Market: {market}[/green]")
+    console.print(f"[green]Trigger Time: {trigger_time}[/green]")
+
+    # Validate required services
+    if not validate_required_services():
+        console.print("[red]系统验证失败，无法启动分析[/red]")
+        raise typer.Exit(1)
+
+    # Import and create company instance
+    try:
+        from contest_trade.main import SimpleTradeCompany
+        company = SimpleTradeCompany()
+    except Exception as e:
+        console.print(f"[red]Failed to create SimpleTradeCompany: {e}[/red]")
+        raise typer.Exit(1)
+
+    # Run headless analysis
+    console.print("[cyan]Running analysis...[/cyan]")
+    final_state = asyncio.run(run_headless_analysis(company, trigger_time))
+
+    if not final_state:
+        console.print("[red]Analysis failed[/red]")
+        raise typer.Exit(1)
+
+    # Generate same reports as run command
+    from contest_trade.config.config import PROJECT_ROOT
+    results_dir = Path(PROJECT_ROOT) / "agents_workspace" / "results"
+    from .static.report_template import generate_final_report, generate_data_report
+
+    # Deduplicate signals before generating reports
+    step_results = final_state.get('step_results', {})
+    best_signals = step_results.get('contest', {}).get('best_signals', [])
+    valid_signals = [s for s in best_signals if s.get('has_opportunity', 'no') == 'yes']
+    deduplicated_signals = deduplicate_signals(valid_signals)
+
+    # Generate final report with deduplicated signals summary
+    markdown_content, report_path = generate_final_report(final_state, results_dir, deduplicated_signals)
+    console.print(f"[green]✓ Final report generated: {report_path.name}[/green]")
+
+    # Generate data report
+    factors_data = load_factors_data(trigger_time)
+    if factors_data and factors_data.get('agents'):
+        data_markdown_content, data_report_path = generate_data_report(factors_data, results_dir)
+        console.print(f"[green]✓ Data report generated: {data_report_path.name}[/green]")
+    else:
+        console.print("[yellow]⚠️ No data sources found, skipping data report generation[/yellow]")
+
+    console.print(f"[green]✓ Analysis completed![/green]")
+
+
+async def run_headless_analysis(company, trigger_time: str):
+    """Run analysis without UI - returns final_state directly"""
+    final_state = None
+
+    async for event in company.run_company_with_events(trigger_time):
+        event_name = event.get("name", "")
+        event_type = event.get("event", "")
+        event_data = event.get("data", {})
+
+        # Capture final state from finalize stage
+        if event_type == "on_chain_end" and event_name == "finalize":
+            final_state = event_data.get("output", {})
+            if 'trigger_time' not in final_state:
+                final_state['trigger_time'] = trigger_time
+
+    return final_state
+
+
+def deduplicate_signals(signals: list) -> list:
+    """
+    Remove duplicate signals based on symbol_code.
+    Keeps the first occurrence of each unique symbol_code.
+
+    Args:
+        signals: List of signal dictionaries
+
+    Returns:
+        Deduplicated list of signals
+    """
+    seen_codes = set()
+    deduplicated = []
+
+    for signal in signals:
+        symbol_code = signal.get('symbol_code')
+        if symbol_code and symbol_code not in seen_codes:
+            seen_codes.add(symbol_code)
+            deduplicated.append(signal)
+
+    return deduplicated
+
 
 @app.command()
 def version():

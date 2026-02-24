@@ -87,9 +87,12 @@ ContestTrade 提供以下命令行命令用于开发和运行：
 <!-- AUTO-GENERATED: CLI Commands Reference -->
 | 命令 | 描述 |
 |------|------|
-| `python -m cli.main run` | 运行ContestTrade分析（支持A股和美股） |
+| `python -m cli.main run` | 运行ContestTrade分析（支持A股和美股交互模式） |
 | `python -m cli.main config` | 显示当前配置信息（LLM、Agent配置等） |
 | `python -m cli.main update-cache` | 更新市场数据缓存文件（从Tushare API获取最新数据） |
+| `python -m cli.main test-llm` | 测试LLM连接可用性 |
+| `python -m cli.main test-tushare` | 测试Tushare数据源连接可用性 |
+| `python -m cli.main deep-analysis` | 运行非交互式分析（仅CN-Stock市场） |
 | `python -m cli.main version` | 显示版本信息 |
 <!-- END AUTO-GENERATED -->
 
@@ -109,6 +112,71 @@ python -m cli.main update-cache
 - `csi500_components_cache.json` - CSI 500指数成分股
 - `csi1000_components_cache.json` - CSI 1000指数成分股
 - `namechange_data.json` - 股票历史名称映射
+
+## 🧪 测试 (Testing)
+
+ContestTrade 使用 **pytest** 作为测试框架，采用 TDD（测试驱动开发）方法论。
+
+### 运行测试
+
+```bash
+# 运行所有测试
+pytest
+
+# 运行特定测试文件
+pytest tests/test_cli_commands.py
+
+# 显示详细输出
+pytest -v
+
+# 显示测试覆盖率（需先安装 pytest-cov）
+pytest --cov=cli --cov=contest_trade tests/
+```
+
+### 测试文件结构
+
+```
+tests/
+├── __init__.py
+├── test_cli_commands.py          # CLI命令测试
+├── test_validate_llm_thinking.py # LLM验证测试
+└── test_deep_analysis_deduplication.py # 信号去重测试
+```
+
+### TDD 工作流
+
+项目遵循红-绿-重构（RED-GREEN-REFACTOR）循环：
+
+1. **RED**: 编写失败的测试用例
+2. **GREEN**: 实现最少代码使测试通过
+3. **REFACTOR**: 重构代码质量
+
+示例：
+
+```python
+# 1. 编写测试（RED）
+def test_deduplicate_signals():
+    from cli.main import deduplicate_signals
+    signals = [
+        {'symbol_code': '000001.SZ', 'agent_id': 1},
+        {'symbol_code': '000001.SZ', 'agent_id': 2},  # 重复
+    ]
+    result = deduplicate_signals(signals)
+    assert len(result) == 1  # 期望去重后只剩1条
+
+# 2. 实现功能（GREEN）
+def deduplicate_signals(signals: list) -> list:
+    seen_codes = set()
+    deduplicated = []
+    for signal in signals:
+        code = signal.get('symbol_code')
+        if code and code not in seen_codes:
+            seen_codes.add(code)
+            deduplicated.append(signal)
+    return deduplicated
+
+# 3. 运行测试，确保通过后继续重构
+```
 
 ## 🚀 Pull Request 流程
 

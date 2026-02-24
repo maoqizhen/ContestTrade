@@ -5,7 +5,7 @@ ContestTrade Final Report Template
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
@@ -152,15 +152,16 @@ class DataReportGenerator:
 
 class FinalReportGenerator:
     """最终报告生成器"""
-    
-    def __init__(self, final_state: Dict):
+
+    def __init__(self, final_state: Dict, deduplicated_signals_summary: Optional[List[Dict]] = None):
         self.final_state = final_state
+        self.deduplicated_signals_summary = deduplicated_signals_summary or []
         self.console = Console()
         self.market_type = os.environ.get('CONTEST_TRADE_MARKET', 'CN-Stock')
-        
+
     def get_text(self, cn_text: str, en_text: str) -> str:
         return en_text if self.market_type == 'US-Stock' else cn_text
-        
+
     def generate_markdown_report(self, save_path: Path) -> str:
         """生成Markdown格式的报告"""
         
@@ -191,19 +192,37 @@ class FinalReportGenerator:
 
 ## 📊 {self.get_text('执行摘要', 'Executive Summary')}
 
-**{self.get_text('分析时间', 'Analysis Time')}**: {trigger_time}  
-**{self.get_text('分析状态', 'Analysis Status')}**: ✅ {self.get_text('完成', 'Completed')}  
-**{self.get_text('数据源数量', 'Data Sources Count')}**: {data_factors_count}  
-**{self.get_text('研究信号数量', 'Research Signals Count')}**: {research_signals_count}  
-**{self.get_text('有效投资信号', 'Valid Investment Signals')}**: {len(valid_signals)}  
+**{self.get_text('分析时间', 'Analysis Time')}**: {trigger_time}
+**{self.get_text('分析状态', 'Analysis Status')}**: ✅ {self.get_text('完成', 'Completed')}
+**{self.get_text('数据源数量', 'Data Sources Count')}**: {data_factors_count}
+**{self.get_text('研究信号数量', 'Research Signals Count')}**: {research_signals_count}
+**{self.get_text('有效投资信号', 'Valid Investment Signals')}**: {len(valid_signals)}
 **{self.get_text('信号有效率', 'Signal Effectiveness Rate')}**: {signal_rate}
+"""
 
----
+        # Add recommended stocks summary table if deduplicated signals are provided
+        if self.deduplicated_signals_summary:
+            report_content += f"""
+### 📈 {self.get_text('推荐股票汇总', 'Recommended Stocks Summary')}
 
+| {self.get_text('股票代码', 'Symbol Code')} | {self.get_text('股票名称', 'Symbol Name')} | {self.get_text('操作', 'Action')} |
+|---------|---------|------|
+"""
+            for signal in self.deduplicated_signals_summary:
+                symbol_code = signal.get('symbol_code', 'N/A')
+                symbol_name = signal.get('symbol_name', 'N/A')
+                action = signal.get('action', 'N/A')
+                report_content += f"| {symbol_code} | {symbol_name} | {action} |\n"
+
+            report_content += "\n---\n\n"
+        else:
+            report_content += "\n---\n\n"
+
+        report_content += f"""
 ## 🎯 {self.get_text('投资建议摘要', 'Investment Recommendations Summary')}
 
 """
-        
+
         if valid_signals:
             report_content += f"### ✅ {self.get_text('推荐投资信号', 'Recommended Investment Signals')} ({len(valid_signals)}{self.get_text('个', '')})\n\n"
             
@@ -400,11 +419,11 @@ def display_data_report_interactive(factors_data: Dict, results_dir: Path):
     return save_path
 
 
-def generate_final_report(final_state: Dict, results_dir: Path) -> tuple[str, Path]:
+def generate_final_report(final_state: Dict, results_dir: Path, deduplicated_signals_summary: Optional[List[Dict]] = None) -> tuple[str, Path]:
     """生成最终报告"""
-    
+
     # 创建报告生成器
-    generator = FinalReportGenerator(final_state)
+    generator = FinalReportGenerator(final_state, deduplicated_signals_summary)
     
     # 生成文件名
     trigger_time = final_state.get('trigger_time', 'N/A')

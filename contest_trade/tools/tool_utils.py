@@ -15,6 +15,7 @@ from pathlib import Path
 from loguru import logger
 from typing import Dict, List, Any, Callable, Optional, Union, Type
 from langchain_core.tools import tool
+from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 from models.llm_model import GLOBAL_LLM
 
@@ -59,15 +60,33 @@ class ToolManager:
             parts = module_path.split('.')
             func_name = parts[-1]
             module_name = '.'.join(parts[:-1])
-            
+
             module = importlib.import_module(module_name)
             func = getattr(module, func_name)
-            
+
+            # Handle StructuredTool objects (from @smart_tool decorator)
+            if isinstance(func, StructuredTool):
+                # Create a wrapper function that makes the StructuredTool callable
+                def make_tool_wrapper(tool):
+                    async def tool_wrapper(*args, **kwargs):
+                        # StructuredTool expects kwargs matching args_schema
+                        return await tool.ainvoke(kwargs)
+                    # Preserve tool metadata
+                    tool_wrapper.description = tool.description
+                    tool_wrapper.max_output_len = getattr(tool, 'max_output_len', 4000)
+                    tool_wrapper.timeout_seconds = getattr(tool, 'timeout_seconds', 30.0)
+                    # Preserve args_schema for tool context building
+                    tool_wrapper.args_schema = tool.args_schema
+                    return tool_wrapper
+
+                wrapper = make_tool_wrapper(func)
+                return self.register_function(wrapper, tool_name=func.name)
+
             if not callable(func):
                 raise ValueError(f"{module_path} is not callable")
-            
+
             return self.register_function(func)
-            
+
         except (ImportError, AttributeError) as e:
             raise ValueError(f"Cannot import {module_path}: {e}")
     
@@ -100,17 +119,25 @@ class ToolManager:
         for tool_name, tool_func in self.tools.items():
             tool_schema = {}
             tool_schema["tool_name"] = tool_name
-            tool_schema["description"] = tool_func.description
-            for key, value in tool_func.args_schema.model_json_schema().items():
-                if key == 'properties':
-                    # trigger_time is not needed in tool call
-                    if 'trigger_time' in value:
-                        value.pop('trigger_time')
-                if key == 'required':
-                    if 'trigger_time' in value:
-                        value.remove('trigger_time')
-                if key not in ["title", "type"]:
-                    tool_schema[key] = value
+
+            # Get description - handle both StructuredTool wrappers and regular functions
+            if hasattr(tool_func, 'description'):
+                tool_schema["description"] = tool_func.description
+            else:
+                tool_schema["description"] = f"Tool {tool_name}"
+
+            # Get args_schema - only for tools that have it (StructuredTool wrappers)
+            if hasattr(tool_func, 'args_schema'):
+                for key, value in tool_func.args_schema.model_json_schema().items():
+                    if key == 'properties':
+                        # trigger_time is not needed in tool call
+                        if 'trigger_time' in value:
+                            value.pop('trigger_time')
+                    if key == 'required':
+                        if 'trigger_time' in value:
+                            value.remove('trigger_time')
+                    if key not in ["title", "type"]:
+                        tool_schema[key] = value
 
             tool_func_dict = tool_func.__dict__
             if 'max_output_len' in tool_func_dict:
