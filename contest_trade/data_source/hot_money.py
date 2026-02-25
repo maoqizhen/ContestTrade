@@ -276,13 +276,14 @@ class HotMoney(DataSourceBase):
                 {"role": "system", "content": "你是一位专业的金融分析师，擅长分析和总结股市热钱和游资动向。请帮助用户将复杂的交易数据总结为简洁明了的市场洞察。"},
                 {"role": "user", "content": prompt}
             ]
-            
+
             response = await GLOBAL_LLM.a_run(
                 messages=messages,
+                thinking=False,
                 temperature=0.3,
                 max_tokens=1000
             )
-            
+
             if response and response.content:
                 return {
                     'trade_date': trade_date,
@@ -299,7 +300,7 @@ class HotMoney(DataSourceBase):
                     'data_count': len(df),
                     'data_types': df['data_type'].value_counts().to_dict()
                 }
-                
+
         except Exception as e:
             logger.error(f"获取LLM总结失败: {e}")
             return {
@@ -366,13 +367,14 @@ class HotMoney(DataSourceBase):
                 {"role": "system", "content": "你是一位专业的金融分析师，擅长分析和总结股市热钱和游资动向。请帮助用户将复杂的交易数据总结为简洁明了的市场洞察。"},
                 {"role": "user", "content": prompt}
             ]
-            
+
             response = await GLOBAL_LLM.a_run(
                 messages=messages,
+                thinking=False,
                 temperature=0.3,
                 max_tokens=1000
             )
-            
+
             if response and response.content:
                 return {
                     'trade_date': trade_date,
@@ -389,7 +391,7 @@ class HotMoney(DataSourceBase):
                     'data_count': len(df),
                     'data_types': df['data_type'].value_counts().to_dict()
                 }
-                
+
         except Exception as e:
             logger.error(f"获取自定义LLM总结失败: {e}")
             return {

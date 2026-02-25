@@ -28,6 +28,7 @@ finnhub_key: ""
 #   - "openai"  : OpenAI官方API或兼容接口
 #   - "gemini"  : Google Gemini API
 #   - "ollama"  : 本地Ollama服务
+#   - "zai"     : 智谱AI (ZhipuAI) 官方SDK (zai-sdk)
 #
 # 配置示例 / Configuration examples:
 #
@@ -60,24 +61,36 @@ finnhub_key: ""
 #   base_url: "http://localhost:11434"
 #   api_key: ""  # Ollama usually doesn't require an API key
 #   model_name: "llama3.2:1b"
+#
+# ZhipuAI (智谱AI) - 标准模式 / Standard mode:
+#   provider: "zai"
+#   base_url: "https://open.bigmodel.cn/api/paas/v4/"
+#   api_key: null  # Set via ZAI_API_KEY or LLM_API_KEY in .env
+#   model_name: "glm-4"
+#
+# ZhipuAI Coding Endpoint (支持 thinking 模式 / Supports thinking mode):
+#   provider: "zai"
+#   base_url: "https://open.bigmodel.cn/api/coding/paas/v4"
+#   api_key: null
+#   model_name: "glm-4.7"
 # ==================================================
 
 llm:
-  provider: "openai"
-  base_url: "https://open.bigmodel.cn/api/paas/v4/"
+  provider: "zai"
+  base_url: "https://open.bigmodel.cn/api/coding/paas/v4"
   # Set LLM_API_KEY in .env file (shared across all LLM configs)
   api_key: null
   model_name: "glm-4.7"
 
 llm_thinking:
-  provider: "openai"
-  base_url: "https://open.bigmodel.cn/api/paas/v4/"
+  provider: "zai"
+  base_url: "https://open.bigmodel.cn/api/coding/paas/v4"
   # Uses LLM_API_KEY from .env by default (or set LLM_THINKING_API_KEY for different key)
   api_key: null
   model_name: "glm-5"
 
 vlm:
-  provider: "openai"
+  provider: "zai"
   base_url: "https://open.bigmodel.cn/api/paas/v4/"
   # Uses LLM_API_KEY from .env by default (or set VLM_API_KEY for different key)
   api_key: null

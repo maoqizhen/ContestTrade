@@ -32,6 +32,7 @@ class ProviderType(Enum):
     OPENAI = "openai"
     GEMINI = "gemini"
     OLLAMA = "ollama"
+    ZAI = "zai"
 
 class LLMModelConfig:
     def __init__(self, provider: str, model_name: str, api_key: str = None, base_url: str = None,
@@ -357,16 +358,156 @@ class OllamaProvider(BaseProvider):
             )
 
 
+class ZaiProvider(BaseProvider):
+    """智谱AI (ZhipuAI) provider implementation using zai-sdk.
+
+    zai-sdk is the official Python SDK for Z.ai's large model APIs.
+    Documentation: https://pypi.org/project/zai-sdk/
+
+    Key features:
+    - Supports standard endpoint (/api/paas/v4/) returning content in 'content' field
+    - Supports coding endpoint (/api/coding/paas/v4) returning content in 'reasoning_content' field
+    - Handles both streaming and non-streaming responses
+    """
+
+    def __init__(self, config: LLMModelConfig):
+        super().__init__(config)
+
+        try:
+            from zai import ZhipuAiClient
+            self._ZhipuAiClient = ZhipuAiClient
+        except ImportError:
+            raise ImportError(
+                "zai-sdk package is required for ZAI provider. "
+                "Install with: pip install zai-sdk"
+            )
+
+        # API key priority: config > ZAI_API_KEY > LLM_API_KEY
+        if self.api_key is None:
+            self.api_key = os.environ.get("ZAI_API_KEY") or os.environ.get("LLM_API_KEY")
+
+        # Default base_url (China region)
+        if self.base_url is None:
+            self.base_url = os.environ.get("ZAI_BASE_URL", "https://open.bigmodel.cn/api/paas/v4/")
+
+        # Initialize client (lazy initialization if no API key)
+        if self.api_key:
+            self._init_client()
+        else:
+            self.client = None
+
+    def _init_client(self):
+        """Initialize ZhipuAI client"""
+        kwargs = {"api_key": self.api_key}
+        if self.base_url:
+            kwargs["base_url"] = self.base_url
+        self.client = self._ZhipuAiClient(**kwargs)
+
+    def _ensure_client(self):
+        """Ensure client is initialized"""
+        if self.client is None:
+            if not self.api_key:
+                raise ValueError(
+                    "ZhipuAI API key is required. "
+                    "Set it in config or ZAI_API_KEY/LLM_API_KEY environment variable."
+                )
+            self._init_client()
+
+    async def create_stream(self, messages: List[Dict[str, str]], temperature: float,
+                           max_tokens: Optional[int], **kwargs) -> Any:
+        """Create a streaming response from ZhipuAI.
+
+        The zai-sdk returns a synchronous iterator, so we wrap it as an async generator.
+
+        Note: ZhipuAI supports thinking parameter to control reasoning mode.
+        - thinking=True: enables reasoning mode, returns reasoning_content
+        - thinking=False: disables reasoning mode, returns content directly
+        Reference: https://docs.bigmodel.cn/cn/guide/develop/python/introduction#%E6%8E%A8%E7%90%86%EF%BC%88thinking%EF%BC%89
+        """
+        self._ensure_client()
+        processed_messages = self.preprocess_messages(messages)
+
+        # Handle thinking mode for ZhipuAI
+        # Extract thinking flag and convert to ZhipuAI format
+        thinking_flag = kwargs.pop('thinking', False)
+        kwargs_filtered = {k: v for k, v in kwargs.items()}
+
+        params = {
+            "model": self.model_name,
+            "messages": processed_messages,
+            "temperature": temperature,
+            "stream": True,
+            **kwargs_filtered
+        }
+
+        if max_tokens is not None:
+            params["max_tokens"] = max_tokens
+
+        # Set thinking parameter according to ZhipuAI API format
+        if thinking_flag:
+            params["thinking"] = {"type": "enabled"}
+        else:
+            params["thinking"] = {"type": "disabled"}
+
+        # zai-sdk's create method returns a synchronous iterator
+        # Need to wrap it as an async generator
+        sync_stream = self.client.chat.completions.create(**params)
+
+        async def async_wrapper():
+            for chunk in sync_stream:
+                yield chunk
+
+        return async_wrapper()
+
+    def process_chunk(self, chunk) -> StreamingChunk[str]:
+        """Process a streaming chunk from ZhipuAI.
+
+        ZhipuAI coding endpoint may put content in reasoning_content
+        Priority: use content first, if empty then use reasoning_content
+        """
+        if not hasattr(chunk, 'choices') or not chunk.choices:
+            return StreamingChunk(
+                content="",
+                is_finished=False,
+                raw_chunk=chunk,
+                is_reasoning=False
+            )
+
+        delta = chunk.choices[0].delta
+
+        # Priority: use content, if empty then use reasoning_content
+        content = getattr(delta, 'content', None) or ""
+        is_reasoning = False
+
+        if not content:
+            # content is empty, check reasoning_content (ZhipuAI coding endpoint specific)
+            reasoning_content = getattr(delta, 'reasoning_content', None)
+            if reasoning_content:
+                content = reasoning_content
+                is_reasoning = True
+
+        is_finished = chunk.choices[0].finish_reason is not None
+
+        return StreamingChunk(
+            content=content,
+            is_finished=is_finished,
+            raw_chunk=chunk,
+            is_reasoning=is_reasoning
+        )
+
+
 def create_provider(config: LLMModelConfig) -> BaseProvider:
     """Factory function to create the appropriate provider based on config."""
     provider_type = config.provider.lower()
-    
+
     if provider_type == ProviderType.OPENAI.value:
         return OpenAIProvider(config)
     elif provider_type == ProviderType.GEMINI.value:
         return GeminiProvider(config)
     elif provider_type == ProviderType.OLLAMA.value:
         return OllamaProvider(config)
+    elif provider_type == ProviderType.ZAI.value:
+        return ZaiProvider(config)
     else:
         raise ValueError(f"Unsupported provider: {provider_type}. Supported providers: {[p.value for p in ProviderType]}")
 
@@ -607,19 +748,25 @@ class LLMModel(BaseAgentModel):
     ) -> AsyncResponseStream[str]:
         """
         Internal implementation of async streaming run without retry logic.
-        
+
         Args:
             messages: List of message dictionaries with 'role' and 'content' keys
             temperature: Sampling temperature (0.0 to 1.0)
             max_tokens: Maximum number of tokens to generate
             **kwargs: Additional model-specific parameters
-            
+
         Returns:
             An AsyncResponseStream that yields chunks of the generated content
         """
+        # Check if thinking mode is explicitly enabled BEFORE calling create_stream
+        # because create_stream will pop the 'thinking' parameter
+        # Default to False so that reasoning_content is treated as regular content
+        # when thinking is not specified (handles coding endpoint behavior)
+        thinking_enabled = kwargs.get('thinking', False)
+
         # Get the stream from the provider
         stream = await self.provider.create_stream(messages, temperature, max_tokens, **kwargs)
-        
+
         # Create async iterator that processes chunks using provider's chunk processor
         async def chunk_iterator() -> AsyncIterator[StreamingChunk[str]]:
             if self.config.provider == ProviderType.OLLAMA.value:
@@ -635,13 +782,44 @@ class LLMModel(BaseAgentModel):
                     processed_chunk = self.provider.process_chunk(chunk)
                     if processed_chunk.content:
                         yield processed_chunk
+            elif self.config.provider == ProviderType.ZAI.value:
+                # Handle ZhipuAI streaming
+                # ZAI provider wraps sync iterator as async, so we can iterate normally
+                async for chunk in stream:
+                    if hasattr(chunk, 'choices') and not chunk.choices:
+                        continue
+                    processed_chunk = self.provider.process_chunk(chunk)
+
+                    # If thinking is disabled but content is in reasoning_content,
+                    # treat it as regular content (handles coding endpoint behavior)
+                    if not thinking_enabled and processed_chunk.is_reasoning and processed_chunk.content:
+                        processed_chunk = StreamingChunk(
+                            content=processed_chunk.content,
+                            is_finished=processed_chunk.is_finished,
+                            raw_chunk=processed_chunk.raw_chunk,
+                            is_reasoning=False
+                        )
+
+                    yield processed_chunk
             else:
                 # Handle OpenAI and OpenAI-compatible streaming
                 async for chunk in stream:
                     if hasattr(chunk, 'choices') and not chunk.choices:
                         continue
-                    yield self.provider.process_chunk(chunk)
-        
+                    processed_chunk = self.provider.process_chunk(chunk)
+
+                    # If thinking is disabled but content is in reasoning_content,
+                    # treat it as regular content (handles coding endpoint behavior)
+                    if not thinking_enabled and processed_chunk.is_reasoning and processed_chunk.content:
+                        processed_chunk = StreamingChunk(
+                            content=processed_chunk.content,
+                            is_finished=processed_chunk.is_finished,
+                            raw_chunk=processed_chunk.raw_chunk,
+                            is_reasoning=False
+                        )
+
+                    yield processed_chunk
+
         return AsyncResponseStream(
             iterator=chunk_iterator(),
             model_name=self.model_name
@@ -651,20 +829,24 @@ class LLMModel(BaseAgentModel):
 def detect_provider(model_name: str, base_url: str = None) -> str:
     """Auto-detect provider based on model name or base URL."""
     model_name = model_name.lower()
-    
+
+    # Check for ZhipuAI models (glm prefix or bigmodel.cn domain)
+    if "glm" in model_name or (base_url and "bigmodel.cn" in base_url):
+        return ProviderType.ZAI.value
+
     # Check for Gemini models
     if "gemini" in model_name or "google" in model_name:
         return ProviderType.GEMINI.value
-    
+
     # Check for Ollama (usually local models or specific patterns)
     if base_url and ("localhost" in base_url or "127.0.0.1" in base_url or ":11434" in base_url):
         return ProviderType.OLLAMA.value
-    
+
     # Check for common Ollama model names
     ollama_models = ["llama", "mistral", "codellama", "vicuna", "alpaca", "orca", "phi", "neural-chat"]
     if any(ollama_model in model_name for ollama_model in ollama_models):
         return ProviderType.OLLAMA.value
-    
+
     # Default to OpenAI (includes OpenAI-compatible APIs)
     return ProviderType.OPENAI.value
 

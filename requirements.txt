@@ -19,5 +19,7 @@ tabulate
 akshare
 crawl4ai
 lightgbm
+# ZhipuAI official SDK (for provider: "zai")
+zai-sdk>=0.2.0
 # Playwright for web scraping (run `playwright install chromium` after pip install)
 playwright>=1.40.0

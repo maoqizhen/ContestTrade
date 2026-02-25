@@ -229,17 +229,10 @@ class HotMoneyAkshare(DataSourceBase):
 
 请基于事实数据生成客观的热钱市场分析报告：
 """
-            
-            user_message = {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt}
-                ]
-            }
-            
+
             messages = [
                 {"role": "system", "content": "你是一位资深的量化投资分析师，专长于热钱流向、游资行为和市场情绪分析。请基于多维度数据生成专业的热钱市场分析报告。"},
-                user_message
+                {"role": "user", "content": prompt}
             ]
             
             if GLOBAL_LLM:

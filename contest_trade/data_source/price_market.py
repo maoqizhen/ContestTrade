@@ -298,16 +298,9 @@ class PriceMarket(DataSourceBase):
                     max_tokens=2000
                 )
             else:
-                user_message = {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt}
-                    ]
-                }
-                
                 messages = [
                     {"role": "system", "content": "你是一位资深的金融市场分析师，专长于综合技术分析、资金流向分析和宏观市场判断。请基于多维度数据生成专业的市场分析报告。"},
-                    user_message
+                    {"role": "user", "content": prompt}
                 ]
                 response = await GLOBAL_LLM.a_run(
                     messages=messages,
