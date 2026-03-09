@@ -43,6 +43,7 @@ class ProjectConfig:
     finnhub_key: str
     alpha_vantage_key: str
     polygon_key: str
+    zhipu_key: str
     data_agents_config: list
     research_agent_config: dict
     market_config_file: str
@@ -84,6 +85,7 @@ class ProjectConfig:
         self.finnhub_key = _get_env_or_config("FINNHUB_KEY", self.finnhub_key) or ""
         self.alpha_vantage_key = _get_env_or_config("ALPHA_VANTAGE_KEY", getattr(self, 'alpha_vantage_key', None)) or ""
         self.polygon_key = _get_env_or_config("POLYGON_KEY", getattr(self, 'polygon_key', None)) or ""
+        self.zhipu_key = _get_env_or_config("ZHIPU_KEY", getattr(self, 'zhipu_key', None)) or ""
 
         # LLM API keys - use shared LLM_API_KEY as default
         shared_llm_key = os.environ.get("LLM_API_KEY")

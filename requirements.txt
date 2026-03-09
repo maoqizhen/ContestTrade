@@ -21,5 +21,7 @@ crawl4ai
 lightgbm
 # ZhipuAI official SDK (for provider: "zai")
 zai-sdk>=0.2.0
+# MCP adapters for calling ZhipuAI web search via MCP protocol
+langchain-mcp-adapters
 # Playwright for web scraping (run `playwright install chromium` after pip install)
 playwright>=1.40.0
