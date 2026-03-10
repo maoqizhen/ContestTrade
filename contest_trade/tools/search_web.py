@@ -354,22 +354,22 @@ async def search_web(query: str, topk: int = 3, trigger_time: str = None):
         logger.warning("No search API keys (ZHIPU_KEY, SERP_KEY, BOCHA_KEY) are configured.")
         return ""
 
-    # Priority 1: Try Zhipu MCP Search
-    if zhipu_api_key and MCP_ADAPTERS_AVAILABLE:
+    # Priority 1: Try Bocha AI Search
+    if bocha_api_key:
+        logger.info(f"Attempting search with Bocha AI for query: '{query}'")
+        response = ask_bocha(payload, bocha_api_key)
+
+    # Priority 2: Fallback to Zhipu MCP Search
+    if not response and zhipu_api_key and MCP_ADAPTERS_AVAILABLE:
+        logger.warning("Bocha search failed. Falling back to Zhipu (MCP).")
         logger.info(f"Attempting search with Zhipu (MCP) for query: '{query}'")
         response = await ask_zhipu(payload, zhipu_api_key)
 
-    # Priority 2: Fallback to Google Search
+    # Priority 3: Fallback to Google Search
     if not response and serp_api_key:
-        logger.warning("Zhipu MCP search failed or was not configured. Falling back to Google (SerpAPI).")
+        logger.warning("Zhipu MCP search failed. Falling back to Google (SerpAPI).")
         logger.info(f"Attempting search with Google (SerpAPI) for query: '{query}'")
         response = ask_google(payload, serp_api_key)
-
-    # Priority 3: Fallback to Bocha if all else fails
-    if not response and bocha_api_key:
-        logger.warning("Google search failed or was not configured. Falling back to Bocha AI.")
-        logger.info(f"Attempting search with Bocha AI for query: '{query}'")
-        response = ask_bocha(payload, bocha_api_key)
 
     if not response:
         logger.warning("All configured search providers failed to return results.")
