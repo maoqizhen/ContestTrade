@@ -87,6 +87,14 @@ class ProjectConfig:
         self.polygon_key = _get_env_or_config("POLYGON_KEY", getattr(self, 'polygon_key', None)) or ""
         self.zhipu_key = _get_env_or_config("ZHIPU_KEY", getattr(self, 'zhipu_key', None)) or ""
 
+        # Email configuration
+        self.email_sender = os.environ.get("EMAIL_SENDER")
+        self.email_password = os.environ.get("EMAIL_PASSWORD")
+        self.email_sender_name = os.environ.get("EMAIL_SENDER_NAME", "ContestTrade")
+        self.email_receivers = [
+            e.strip() for e in os.environ.get("EMAIL_RECEIVERS", "").split(",") if e.strip()
+        ]
+
         # LLM API keys - use shared LLM_API_KEY as default
         shared_llm_key = os.environ.get("LLM_API_KEY")
 

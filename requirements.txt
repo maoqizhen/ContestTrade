@@ -25,3 +25,5 @@ zai-sdk>=0.2.0
 langchain-mcp-adapters
 # Playwright for web scraping (run `playwright install chromium` after pip install)
 playwright>=1.40.0
+# Markdown to HTML conversion (for email reports)
+markdown2
