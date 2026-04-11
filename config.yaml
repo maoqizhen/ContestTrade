@@ -80,14 +80,14 @@ llm:
   base_url: "https://open.bigmodel.cn/api/coding/paas/v4"
   # Set LLM_API_KEY in .env file (shared across all LLM configs)
   api_key: null
-  model_name: "glm-4.7"
+  model_name: "glm-5-turbo"
 
 llm_thinking:
   provider: "zai"
   base_url: "https://open.bigmodel.cn/api/coding/paas/v4"
   # Uses LLM_API_KEY from .env by default (or set LLM_THINKING_API_KEY for different key)
   api_key: null
-  model_name: "glm-5"
+  model_name: "glm-5.1"
 
 vlm:
   provider: "zai"
