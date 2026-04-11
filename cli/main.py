@@ -1148,50 +1148,53 @@ def _send_email_notification(
     if not cfg.email_sender or not cfg.email_password:
         return
 
-    console.print("[cyan]Sending email notification...[/cyan]")
+    try:
+        console.print("[cyan]Sending email notification...[/cyan]")
 
-    # Merge reports
-    merged = markdown_content
-    if data_markdown_content:
-        merged = f"{data_markdown_content}\n\n---\n\n{merged}"
+        # Merge reports
+        merged = markdown_content
+        if data_markdown_content:
+            merged = f"{data_markdown_content}\n\n---\n\n{merged}"
 
-    # Generate summary chart from research report
-    stocks = parse_stock_table(markdown_content)
-    chart_bytes = generate_summary_chart(stocks) if stocks else b""
+        # Generate summary chart from research report
+        stocks = parse_stock_table(markdown_content)
+        chart_bytes = generate_summary_chart(stocks) if stocks else b""
 
-    # Prepend inline chart image reference
-    if chart_bytes:
-        merged = (
-            "## 推荐股票一览\n\n"
-            '<img src="cid:report-chart" style="max-width:100%;" />\n\n'
-            "---\n\n"
-            + merged
+        # Prepend inline chart image reference
+        if chart_bytes:
+            merged = (
+                "## 推荐股票一览\n\n"
+                '<img src="cid:report-chart" style="max-width:100%;" />\n\n'
+                "---\n\n"
+                + merged
+            )
+
+        date_str = trigger_time.split()[0] if trigger_time else datetime.now().strftime('%Y-%m-%d')
+        subject = f"ContestTrade 分析报告 - {date_str}"
+
+        sender = EmailSender(
+            sender=cfg.email_sender,
+            password=cfg.email_password,
+            sender_name=cfg.email_sender_name,
+            receivers=cfg.email_receivers,
         )
 
-    date_str = trigger_time.split()[0] if trigger_time else datetime.now().strftime('%Y-%m-%d')
-    subject = f"ContestTrade 分析报告 - {date_str}"
+        if chart_bytes:
+            ok = sender.send_email_with_inline_image(
+                content=merged,
+                image_bytes=chart_bytes,
+                image_content_id="report-chart",
+                subject=subject,
+            )
+        else:
+            ok = sender.send_to_email(content=merged, subject=subject)
 
-    sender = EmailSender(
-        sender=cfg.email_sender,
-        password=cfg.email_password,
-        sender_name=cfg.email_sender_name,
-        receivers=cfg.email_receivers,
-    )
-
-    if chart_bytes:
-        ok = sender.send_email_with_inline_image(
-            content=merged,
-            image_bytes=chart_bytes,
-            image_content_id="report-chart",
-            subject=subject,
-        )
-    else:
-        ok = sender.send_to_email(content=merged, subject=subject)
-
-    if ok:
-        console.print(f"[green]✓ Email sent to {cfg.email_receivers}[/green]")
-    else:
-        console.print("[yellow]⚠️ Failed to send email[/yellow]")
+        if ok:
+            console.print(f"[green]✓ Email sent to {cfg.email_receivers}[/green]")
+        else:
+            console.print("[yellow]⚠️ Failed to send email[/yellow]")
+    except Exception as e:
+        console.print(f"[yellow]⚠️ Email notification error: {e}[/yellow]")
 
 
 async def run_headless_analysis(company, trigger_time: str):

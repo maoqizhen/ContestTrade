@@ -9,7 +9,6 @@ from io import BytesIO
 from typing import List
 
 import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
 
@@ -76,6 +75,7 @@ def generate_summary_chart(stocks: List[dict]) -> bytes:
     if not stocks:
         return b""
 
+    plt.switch_backend("Agg")
     font_name = _find_chinese_font()
 
     fig, ax = plt.subplots(figsize=(8, max(3, len(stocks) * 0.7)))
