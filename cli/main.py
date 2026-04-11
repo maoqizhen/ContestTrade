@@ -1118,6 +1118,7 @@ def deep_analysis():
 
     # Generate data report
     factors_data = load_factors_data(trigger_time)
+    data_markdown_content = None
     if factors_data and factors_data.get('agents'):
         data_markdown_content, data_report_path = generate_data_report(factors_data, results_dir)
         console.print(f"[green]✓ Data report generated: {data_report_path.name}[/green]")
@@ -1125,6 +1126,72 @@ def deep_analysis():
         console.print("[yellow]⚠️ No data sources found, skipping data report generation[/yellow]")
 
     console.print(f"[green]✓ Analysis completed![/green]")
+
+    # Send email notification if configured
+    _send_email_notification(markdown_content, data_markdown_content, trigger_time)
+
+
+def _send_email_notification(
+    markdown_content: str,
+    data_markdown_content: Optional[str],
+    trigger_time: str,
+) -> None:
+    """Send analysis reports via email if EMAIL_SENDER and EMAIL_PASSWORD are configured."""
+    try:
+        from contest_trade.config.config import cfg
+        from contest_trade.utils.email_sender import EmailSender
+        from contest_trade.utils.report_chart import parse_stock_table, generate_summary_chart
+    except ImportError as e:
+        console.print(f"[yellow]⚠️ Email module not available: {e}[/yellow]")
+        return
+
+    if not cfg.email_sender or not cfg.email_password:
+        return
+
+    console.print("[cyan]Sending email notification...[/cyan]")
+
+    # Merge reports
+    merged = markdown_content
+    if data_markdown_content:
+        merged = f"{data_markdown_content}\n\n---\n\n{merged}"
+
+    # Generate summary chart from research report
+    stocks = parse_stock_table(markdown_content)
+    chart_bytes = generate_summary_chart(stocks) if stocks else b""
+
+    # Prepend inline chart image reference
+    if chart_bytes:
+        merged = (
+            "## 推荐股票一览\n\n"
+            '<img src="cid:report-chart" style="max-width:100%;" />\n\n'
+            "---\n\n"
+            + merged
+        )
+
+    date_str = trigger_time.split()[0] if trigger_time else datetime.now().strftime('%Y-%m-%d')
+    subject = f"ContestTrade 分析报告 - {date_str}"
+
+    sender = EmailSender(
+        sender=cfg.email_sender,
+        password=cfg.email_password,
+        sender_name=cfg.email_sender_name,
+        receivers=cfg.email_receivers,
+    )
+
+    if chart_bytes:
+        ok = sender.send_email_with_inline_image(
+            content=merged,
+            image_bytes=chart_bytes,
+            image_content_id="report-chart",
+            subject=subject,
+        )
+    else:
+        ok = sender.send_to_email(content=merged, subject=subject)
+
+    if ok:
+        console.print(f"[green]✓ Email sent to {cfg.email_receivers}[/green]")
+    else:
+        console.print("[yellow]⚠️ Failed to send email[/yellow]")
 
 
 async def run_headless_analysis(company, trigger_time: str):
