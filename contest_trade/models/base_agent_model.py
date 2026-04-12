@@ -238,11 +238,15 @@ class BaseAgentModel(ABC):
             return chunks
             
         # Run the async function and get all chunks
-        loop = asyncio.new_event_loop()
         try:
-            chunks = loop.run_until_complete(collect_chunks())
-        finally:
-            loop.close()
+            loop = asyncio.get_running_loop()
+            # Already inside an event loop — schedule via nest_asyncio or run in thread
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                chunks = pool.submit(asyncio.run, collect_chunks()).result()
+        except RuntimeError:
+            # No running loop — safe to use asyncio.run directly
+            chunks = asyncio.run(collect_chunks())
             
         # Create a sync iterator that yields the collected chunks
         def sync_iterator():
