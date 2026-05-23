@@ -21,7 +21,7 @@ from loguru import logger
 
 
 class SinaNewsCrawl(DataSourceBase):
-    def __init__(self, start_page=1, end_page=50):
+    def __init__(self, start_page=1, end_page=50, fetch_full_intro=True, article_concurrency=1):
         super().__init__("sina_news_crawl")
         self.start_page = start_page
         self.end_page = end_page
@@ -34,8 +34,8 @@ class SinaNewsCrawl(DataSourceBase):
             "Accept-Language": "zh-CN,zh;q=0.9",
         }
         self.all_items = []
-        self.fetch_full_intro = True  # 是否抓取文章页以补全 intro
-        self.article_concurrency = 2 # 控制抓取文章页的并发
+        self.fetch_full_intro = fetch_full_intro  # 是否抓取文章页以补全 intro
+        self.article_concurrency = article_concurrency  # 控制抓取文章页的并发
         
     async def fetch_page(self, session, page):
         """异步获取单个页面的数据"""
@@ -48,7 +48,7 @@ class SinaNewsCrawl(DataSourceBase):
         }
         
         try:
-            async with session.get(self.base_url, params=params, headers=self.headers, timeout=15) as response:
+            async with session.get(self.base_url, params=params, headers=self.headers, timeout=aiohttp.ClientTimeout(total=15)) as response:
                 text = await response.text()
                 
                 # 兼容 JSONP 与 纯 JSON
@@ -65,8 +65,29 @@ class SinaNewsCrawl(DataSourceBase):
 
                 return items
                 
+        except asyncio.TimeoutError:
+            logger.warning(f"Sina page {page} timed out after 15s")
+            return None
+        except aiohttp.ClientError as e:
+            logger.warning(f"Sina page {page} connection error: {e}")
+            return None
         except Exception as e:
-            return []
+            logger.error(f"Sina page {page} unexpected error: {type(e).__name__}: {e}")
+            return None
+
+    async def _fetch_page_with_retry(self, session: aiohttp.ClientSession, page: int, semaphore: asyncio.Semaphore, max_retries: int = 2) -> list:
+        """Retry fetch_page with exponential backoff. Returns list on success, [] on failure."""
+        for attempt in range(max_retries + 1):
+            async with semaphore:
+                items = await self.fetch_page(session, page)
+            if items is not None:  # None = error, [] = legitimate empty page
+                return items
+            if attempt < max_retries:
+                wait_time = (2 ** attempt) + random.uniform(0, 1)
+                logger.info(f"Sina page {page} retry {attempt + 1}/{max_retries} in {wait_time:.1f}s")
+                await asyncio.sleep(wait_time)
+        logger.warning(f"Sina page {page} failed after {max_retries + 1} attempts")
+        return []
     
     def extract_items(self, data, page):
         """提取新闻items，并裁剪为目标字段集"""
@@ -108,7 +129,7 @@ class SinaNewsCrawl(DataSourceBase):
                         return processed_items
             return []
         except Exception as e:
-            print(f"第 {page} 页数据解析失败: {e}")
+            logger.warning(f"Sina page {page} data parse failed: {e}")
             return []
     
     def normalize_publish_time(self, raw_value):
@@ -212,15 +233,15 @@ class SinaNewsCrawl(DataSourceBase):
                     intro_full = await self.fetch_article_intro(session, url)
                 if intro_full and len(intro_full) > len(item.get("intro") or ""):
                     item["intro"] = intro_full
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(f"Failed to enrich article {item.get('url', 'unknown')}: {e}")
 
         await asyncio.gather(*[process_one(it) for it in items])
 
     async def fetch_article_intro(self, session, url):
         """抓取文章页简介：优先 meta description / og:description，其次正文首段"""
         try:
-            async with session.get(url, headers=self.headers, timeout=15) as resp:
+            async with session.get(url, headers=self.headers, timeout=15, ssl=False) as resp:
                 html_text = await resp.text(errors="ignore")
             if not html_text:
                 return None
@@ -233,7 +254,11 @@ class SinaNewsCrawl(DataSourceBase):
             if first_paragraph:
                 return first_paragraph
             return None
-        except Exception:
+        except asyncio.TimeoutError:
+            logger.debug(f"Article intro fetch timed out: {url}")
+            return None
+        except Exception as e:
+            logger.debug(f"Article intro fetch failed for {url}: {type(e).__name__}: {e}")
             return None
 
     def _extract_meta_description(self, html_text):
@@ -289,21 +314,33 @@ class SinaNewsCrawl(DataSourceBase):
     
     async def crawl_all_pages(self):
         start_time = time.time()
-        
+
+        connector = aiohttp.TCPConnector(
+            limit=20,
+            limit_per_host=15,
+            ttl_dns_cache=300,
+        )
         timeout = aiohttp.ClientTimeout(total=30)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            tasks = []
-            for page in range(self.start_page, self.end_page + 1):
-                task = self.fetch_page(session, page)
-                tasks.append(task)
-            
+        async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+            page_semaphore = asyncio.Semaphore(10)
+
+            tasks = [self._fetch_page_with_retry(session, page, page_semaphore) for page in range(self.start_page, self.end_page + 1)]
             results = await asyncio.gather(*tasks, return_exceptions=True)
-            
+
+            total_pages = self.end_page - self.start_page + 1
+            success_pages = 0
             for page, result in enumerate(results, start=self.start_page):
                 if isinstance(result, Exception):
-                    print(f"第 {page} 页发生异常: {result}")
+                    logger.warning(f"Sina page {page} gathered exception: {type(result).__name__}: {result}")
                 elif isinstance(result, list):
                     self.all_items.extend(result)
+                    success_pages += 1
+
+            failed_pages = total_pages - success_pages
+            elapsed = time.time() - start_time
+            logger.info(f"Sina crawl: {success_pages}/{total_pages} pages, {len(self.all_items)} items, {elapsed:.1f}s")
+            if failed_pages >= total_pages * 0.5:
+                logger.warning(f"Sina crawl had {failed_pages} failed pages ({failed_pages*100//total_pages}%) - possible rate limiting")
         return self.all_items
     
 
