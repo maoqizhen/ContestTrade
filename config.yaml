@@ -157,6 +157,7 @@ research_agent_config:
      - "tools.search_web.search_web"
      - "tools.stock_summary.stock_summary"
      - "tools.final_report.final_report"
+     - "tools.etf_strategy_tool.etf_strategy_tool"
 
 system_language: "中文"
 

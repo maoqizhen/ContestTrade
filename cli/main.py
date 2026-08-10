@@ -1125,6 +1125,20 @@ def deep_analysis():
     else:
         console.print("[yellow]⚠️ No data sources found, skipping data report generation[/yellow]")
 
+    # === ETF动量轮动策略选股（后处理步骤）===
+    try:
+        from contest_trade.etf_strategy.strategy import run_etf_strategy, StrategyParams
+        from contest_trade.etf_strategy.report import generate_etf_report
+        console.print("[cyan]Running ETF momentum rotation strategy...[/cyan]")
+        etf_result = run_etf_strategy(trigger_time=trigger_time, params=StrategyParams())
+        etf_markdown, etf_report_path = generate_etf_report(etf_result, save=True)
+        # ETF策略追加到final_report结尾
+        markdown_content += f"\n\n---\n\n{etf_markdown}"
+        report_path.write_text(markdown_content, encoding="utf-8")
+        console.print(f"[green]✓ ETF strategy report integrated: {etf_report_path.name}[/green]")
+    except Exception as e:
+        console.print(f"[yellow]⚠️ ETF strategy failed: {e}[/yellow]")
+
     console.print(f"[green]✓ Analysis completed![/green]")
 
     # Send email notification if configured
@@ -1236,6 +1250,158 @@ def deduplicate_signals(signals: list) -> list:
             deduplicated.append(signal)
 
     return deduplicated
+
+
+@app.command(name="etf-strategy")
+def etf_strategy(
+    target_num: int = typer.Option(3, "--num", "-n", help="推荐ETF数量，默认3"),
+    pool_file: str = typer.Option("", "--pool", "-p", help="自定义ETF池txt文件路径，默认用内置池"),
+    trigger_time: str = typer.Option("", "--time", "-t", help="触发时间(YYYY-MM-DD HH:MM:SS)，默认当前"),
+    no_report: bool = typer.Option(False, "--no-report", help="不生成Markdown报告文件"),
+    no_email: bool = typer.Option(False, "--no-email", help="不发送邮件通知"),
+):
+    """ETF动量轮动策略选股 - 基于风险调整动量评分，输出推荐ETF列表"""
+    from rich.table import Table
+    from contest_trade.etf_strategy.strategy import run_etf_strategy, StrategyParams
+    from contest_trade.etf_strategy.report import generate_etf_report
+
+    # 触发时间：默认当前
+    if not trigger_time:
+        trigger_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    console.print(f"[green]ETF动量轮动策略选股[/green]")
+    console.print(f"  触发时间: {trigger_time}")
+    console.print(f"  推荐数量: {target_num}")
+    console.print(f"  ETF池: {pool_file or '默认池'}")
+
+    params = StrategyParams(target_num=max(1, min(target_num, 10)))
+    pool = pool_file if pool_file else None
+
+    try:
+        console.print("[cyan]正在获取数据并计算评分...[/cyan]")
+        result = run_etf_strategy(
+            trigger_time=trigger_time, params=params, pool_file=pool
+        )
+    except Exception as e:
+        console.print(f"[red]策略执行失败: {e}[/red]")
+        raise typer.Exit(1)
+
+    if not result.get("selected") and not result.get("all_ranked"):
+        console.print("[red]无有效选股结果[/red]")
+        raise typer.Exit(1)
+
+    # 展示选股摘要
+    regime = result.get("regime", "unknown")
+    trade_date = result.get("trade_date", "")
+    benchmark_close = result.get("benchmark_close", 0.0)
+    benchmark_ma = result.get("benchmark_ma", 0.0)
+
+    console.print()
+    console.print(f"[bold]选股日期:[/bold] {trade_date}  |  "
+                  f"[bold]有效ETF:[/bold] {result.get('valid_count', 0)}/{result.get('pool_size', 0)}")
+
+    if regime == "risk_on":
+        console.print(f"[green]🟢 多头环境 (Risk-On)[/green]  "
+                      f"基准 {_fmt(benchmark_close)} > MA120 {_fmt(benchmark_ma)}")
+    elif regime == "risk_off":
+        console.print(f"[red]🔴 空头环境 (Risk-Off)[/red]  "
+                      f"基准 {_fmt(benchmark_close)} <= MA120 {_fmt(benchmark_ma)}  → 切换防御池")
+    else:
+        console.print(f"[yellow]⚪ 环境未知[/yellow]")
+
+    # 推荐ETF表格
+    selected = result.get("selected", [])
+    console.print()
+    if selected:
+        table = Table(title=f"📌 推荐ETF ({len(selected)} 只)", show_lines=True)
+        table.add_column("序号", justify="center", style="cyan", width=4)
+        table.add_column("代码", style="white")
+        table.add_column("名称", style="green")
+        table.add_column("评分", justify="right", style="bold yellow")
+        table.add_column("年化收益", justify="right")
+        table.add_column("波动率", justify="right")
+        table.add_column("R²", justify="right")
+        table.add_column("21日动量", justify="right")
+        table.add_column("最新价", justify="right")
+
+        for i, item in enumerate(selected, 1):
+            table.add_row(
+                str(i),
+                item["ts_code"],
+                item.get("name", ""),
+                f"{item.get('score', 0):.4f}",
+                _pct(item.get("annualized_return")),
+                _pct(item.get("volatility")),
+                f"{item.get('r_squared', 0):.4f}",
+                _pct(item.get("momentum")),
+                f"{item.get('last_close', 0):.3f}",
+            )
+        console.print(table)
+    else:
+        console.print("[yellow]无推荐ETF（空头环境持现金）[/yellow]")
+
+    # 评分Top10简表
+    all_ranked = result.get("all_ranked", [])
+    if len(all_ranked) > len(selected):
+        console.print()
+        rank_table = Table(title="📊 评分排名 Top 10", show_lines=False)
+        rank_table.add_column("排名", justify="center", style="cyan", width=4)
+        rank_table.add_column("代码", style="white")
+        rank_table.add_column("名称", style="green")
+        rank_table.add_column("评分", justify="right", style="yellow")
+        rank_table.add_column("21日动量", justify="right")
+        rank_table.add_column("状态", justify="center")
+
+        selected_codes = {s["ts_code"] for s in selected}
+        excluded = result.get("excluded", {})
+        for item in all_ranked[:10]:
+            code = item["ts_code"]
+            if code in selected_codes:
+                status = "[green]✓ 已选[/green]"
+            elif code in excluded:
+                status = f"[dim]{excluded[code]}[/dim]"
+            else:
+                status = ""
+            rank_table.add_row(
+                str(item["rank"]),
+                code,
+                item.get("name", ""),
+                f"{item.get('score', 0):.4f}",
+                _pct(item.get("momentum")),
+                status,
+            )
+        console.print(rank_table)
+
+    # 生成报告
+    if not no_report:
+        try:
+            markdown_content, report_path = generate_etf_report(result, save=True)
+            console.print(f"\n[green]✓ 报告已生成: {report_path}[/green]")
+        except Exception as e:
+            console.print(f"[yellow]⚠️ 报告生成失败: {e}[/yellow]")
+            markdown_content = ""
+    else:
+        markdown_content = ""
+
+    # 邮件通知
+    if not no_email and markdown_content:
+        _send_email_notification(markdown_content, None, trigger_time)
+
+    console.print(f"\n[green]✓ ETF策略选股完成[/green]")
+
+
+def _fmt(val: float) -> str:
+    """格式化数值（用于CLI显示）"""
+    if val is None:
+        return "-"
+    return f"{val:.3f}"
+
+
+def _pct(val: float) -> str:
+    """格式化百分比（用于CLI显示）"""
+    if val is None:
+        return "-"
+    return f"{val * 100:+.2f}%"
 
 
 @app.command()
